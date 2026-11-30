@@ -1,0 +1,33 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId}/matches/{matchId} {
+      function ownsMatch() {
+        return request.auth != null && request.auth.uid == userId;
+      }
+
+      function validMatch() {
+        return request.resource.data.keys().hasOnly([
+            'id', 'date', 'bid', 'bidder', 'bidderIndex', 'trump', 'tricks', 'won'
+          ])
+          && request.resource.data.keys().hasAll([
+            'id', 'date', 'bid', 'bidder', 'bidderIndex', 'trump', 'tricks', 'won'
+          ])
+          && request.resource.data.id == matchId
+          && request.resource.data.date is string
+          && request.resource.data.bid is int
+          && request.resource.data.bidder is string
+          && request.resource.data.bidderIndex is int
+          && request.resource.data.trump is string
+          && request.resource.data.tricks is list
+          && request.resource.data.tricks.size() == 2
+          && request.resource.data.tricks[0] is int
+          && request.resource.data.tricks[1] is int
+          && request.resource.data.won is bool;
+      }
+
+      allow read, delete: if ownsMatch();
+      allow create, update: if ownsMatch() && validMatch();
+    }
+  }
+}

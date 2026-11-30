@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "Rang",
+    "slug": "rang-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "splash": { "backgroundColor": "#101820", "resizeMode": "contain" },
+    "android": { "adaptiveIcon": { "backgroundColor": "#101820" } }
+  }
+}
