@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
   getAuth,
@@ -29,13 +30,19 @@ let db = null;
 
 if (firebaseConfigured) {
   const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
-  try {
-    auth = initializeAuth(app, {
-      persistence: getReactNativePersistence(AsyncStorage),
-    });
-  } catch (error) {
-    if (error.code !== 'auth/already-initialized') throw error;
+  if (Platform.OS === 'web') {
+    // The browser build of firebase/auth has no getReactNativePersistence;
+    // getAuth already persists sessions in IndexedDB on web.
     auth = getAuth(app);
+  } else {
+    try {
+      auth = initializeAuth(app, {
+        persistence: getReactNativePersistence(AsyncStorage),
+      });
+    } catch (error) {
+      if (error.code !== 'auth/already-initialized') throw error;
+      auth = getAuth(app);
+    }
   }
   db = getFirestore(app);
 }

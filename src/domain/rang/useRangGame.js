@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { PLAYER_NAMES } from '../../data/gameConfig';
-import { canFollow, chooseAiBid, chooseAiCard, chooseAiTrump, newDeal, playCard, resolveTrick, revealAndContinue, sortHand, teamOf } from './rangEngine';
+import { addMessages, aiTakeTurn, canFollow, canRevealTrump, chooseAiBid, chooseAiTrump, mustDiscard, newDeal, resolveTrick, playCard, revealTrump, sortHand, teamOf } from './rangEngine';
 
 export default function useRangGame() {
   const [game, setGame] = useState(() => newDeal());
@@ -44,18 +44,9 @@ export default function useRangGame() {
 
   useEffect(() => {
     if (game.phase !== 'playing' || game.currentPlayer == null || game.currentPlayer === 0) return undefined;
-    const timer = setTimeout(() => {
-      const player = game.currentPlayer;
-      const hand = game.hands[player];
-      const cannotFollow = game.trick.length > 0 && !canFollow(hand, game.trick[0].card.suit);
-      const partner = (player + 2) % 4;
-      const partnerWinning = game.trick.some((play) => play.player === partner && play.player === game.trick.at(-1)?.player);
-      const card = chooseAiCard(hand, game.trick, game.trump, partnerWinning);
-      setGame((state) => {
-        const ready = cannotFollow && !state.trump ? revealAndContinue(state) : state;
-        return playCard(ready, player, card.id);
-      });
-    }, 600);
+    const player = game.currentPlayer;
+    // The bot decides on the latest state, so a reveal that just happened is taken into account.
+    const timer = setTimeout(() => setGame((state) => aiTakeTurn(state, player)), 600);
     return () => clearTimeout(timer);
   }, [game.phase, game.currentPlayer, game.trick, game.trump]);
 
@@ -70,15 +61,17 @@ export default function useRangGame() {
 
   function recordBid(state, player, amount) {
     const bids = [...state.bids, { player, amount }];
+    const raised = amount > state.bid;
+    const highBidder = raised ? player : state.highBidder;
+    const bid = raised ? amount : state.bid;
+    const note = `${PLAYER_NAMES[player]} ${amount ? `bid ${amount}` : 'passed'}.`;
     if (bids.length < 4) {
-      setGame({ ...state, bids, bid: Math.max(state.bid, amount), bidTurn: (player + 1) % 4,
-        messages: [`${PLAYER_NAMES[player]} ${amount ? `bid ${amount}` : 'passed'}.`, ...state.messages].slice(0, 8) });
+      setGame(addMessages({ ...state, bids, bid, highBidder, bidTurn: (player + 1) % 4 }, note));
       return;
     }
-    const validBids = bids.filter((item) => item.amount > 0).sort((a, b) => b.amount - a.amount);
-    const winner = validBids[0] || { player: (state.dealer + 1) % 4, amount: 8 };
-    const updated = { ...state, bids, bidder: winner.player, bid: winner.amount, bidTurn: null,
-      messages: [`${PLAYER_NAMES[winner.player]} wins the bid at ${winner.amount}.`, ...state.messages].slice(0, 8) };
+    const winner = highBidder != null ? { player: highBidder, amount: bid } : { player: (state.dealer + 1) % 4, amount: 8 };
+    const updated = addMessages({ ...state, bids, highBidder: winner.player, bidder: winner.player, bid: winner.amount, bidTurn: null },
+      `${PLAYER_NAMES[winner.player]} ${highBidder != null ? 'wins the bid' : 'takes the bid by default (all passed)'} at ${winner.amount}.`, note);
     if (winner.player === 0) setGame({ ...updated, phase: 'trump' });
     else startPlay(updated, chooseAiTrump(state.hands[winner.player]));
   }
@@ -95,17 +88,19 @@ export default function useRangGame() {
     for (let count = 0; count < 8; count += 1) {
       for (let player = 0; player < 4; player += 1) hands[player].push(undealt.pop());
     }
-    setGame({ ...state, hands: hands.map(sortHand), undealt, trump: null, trumpHidden: trump, phase: 'playing', currentPlayer: state.bidder,
-      trick: [], trickComplete: false, trickNo: 0, trickWins: [0, 0], waitingPile: 0, lastTrickWinner: null,
-      messages: [`${PLAYER_NAMES[state.bidder]} leads. The rang is hidden.`, ...state.messages].slice(0, 8) });
+    setGame(addMessages({ ...state, hands: hands.map(sortHand), undealt, trump: null, trumpHidden: trump, revealedBy: null, phase: 'playing',
+      currentPlayer: state.bidder, trick: [], trickComplete: false, trickNo: 0, trickWins: [0, 0], waitingPile: 0, lastTrickWinner: null, tricks: [] },
+    `${PLAYER_NAMES[state.bidder]} chose a hidden rang and leads.`));
   }
 
   return {
     game, hand, totals, dealsPlayed, contractStats, playableCards,
+    canRevealRang: canRevealTrump(game, 0),
+    mustDiscard: game.phase === 'playing' && game.currentPlayer === 0 && mustDiscard(game, 0),
     submitHumanBid: (amount) => recordBid(game, 0, amount),
     chooseTrump: (suit) => startPlay(game, suit),
     playHumanCard: (cardId) => setGame((state) => playCard(state, 0, cardId)),
-    revealTrump: () => setGame((state) => revealAndContinue(state)),
+    revealTrump: () => setGame((state) => revealTrump(state, 0)),
     dealNextHand: () => setGame(newDeal((game.dealer + 1) % 4)),
   };
 }

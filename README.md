@@ -14,7 +14,7 @@ Expo Go must support this project's Expo SDK version. If your installed Expo Go 
 
 1. The dealer gives each of four seats five cards. Bidding starts clockwise after the dealer. Each seat passes or bids 8–13; all-pass defaults to 8 for the first seat after the dealer.
 2. The bidder chooses a hidden rang (trump). The remaining eight cards are dealt to each seat.
-3. The bidder leads. Players must follow the led suit when able. While rang is hidden, the highest card in the led suit wins. A player who cannot follow reveals the rang; the bidder can reveal it at any time.
+3. The bidder leads. Players must follow the led suit when able. While rang is hidden, the highest card in the led suit wins. A player who cannot follow suit may reveal the rang on their turn, or just discard without revealing (a discard cannot win the trick). The bidder can reveal it at any time. A rang card only counts as trump if it was played after the reveal.
 4. Once revealed, rang beats any other suit. Before reveal, each trick is counted as soon as it is won. After reveal, won tricks collect when the same player wins two tricks consecutively.
 5. At the end of 13 tricks, the bidding team succeeds if it has taken at least its contract. Deal the next hand to continue; dealer rotates. Hand results are saved locally and shown in History.
 

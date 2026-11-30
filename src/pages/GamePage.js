@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { SUITS, teamOf } from '../domain/rang/rangEngine';
-import { PLAYER_NAMES, SUIT_NAMES } from '../data/gameConfig';
+import { SUITS, cardLabel, teamOf } from '../domain/rang/rangEngine';
+import { PLAYER_NAMES, SUIT_NAMES, TEAM_NAMES } from '../data/gameConfig';
 import PlayingCard from '../components/PlayingCard';
 import CardFan from '../components/CardFan';
 import PlayerSeat from '../components/PlayerSeat';
@@ -44,7 +44,6 @@ function TrickTable({ game }) {
         <TrickCard player={0} trick={game.trick} position="trickBottom" />
       </View>
       {!!game.trump && <Text style={styles.rangOnTable}>RANG REVEALED · {game.trump}</Text>}
-      {game.phase === 'playing' && game.trickNo > 0 && <Text style={styles.tableScore}>TRICKS {game.trickWins[0]} — {game.trickWins[1]}{game.waitingPile ? ` · ${game.waitingPile} WAITING` : ''}</Text>}
     </View>
   </View>;
 }
@@ -74,17 +73,87 @@ function ResultPanel({ game, onDealNext }) {
   </View>;
 }
 
-function PlayerHand({ game, hand, playableCards, onPlayCard }) {
+function PlayerHand({ game, hand, playableCards, onPlayCard, mustDiscard }) {
   return <View style={styles.handPanel}>
     <View style={styles.handHeading}><Text style={styles.panelTitle}>YOUR HAND</Text><Text style={styles.mutedSmall}>{hand.length} CARDS · {game.trickComplete ? 'TRICK COMPLETE' : game.currentPlayer === 0 ? 'YOUR TURN' : `${PLAYER_NAMES[game.currentPlayer]}'S TURN`}</Text></View>
+    {mustDiscard && <Text style={styles.discardHint}>
+      {game.trump ? `No ${game.trick[0].card.suit} in your hand. Play a rang card (${game.trump}) to cut, or any other card to discard.`
+        : `No ${game.trick[0].card.suit} in your hand. Tap REVEAL RANG to reveal it first, or play any card as a discard. A discard cannot win the trick.`}
+    </Text>}
     <CardFan cards={hand} isPlayable={(card) => playableCards.has(card.id)} onPlayCard={onPlayCard} />
     {!playableCards.size && game.currentPlayer === 0 && <Text style={styles.mutedSmall}>Waiting for the next play…</Text>}
   </View>;
 }
 
-function TableNotes({ messages }) {
-  return <View style={styles.logPanel}><Text style={styles.sectionLabel}>TABLE NOTES</Text>
-    {messages.slice(0, 3).map((message, index) => <Text key={`${message}-${index}`} style={styles.logText}>• {message}</Text>)}</View>;
+// Always-visible summary: who holds the contract (or the current high bid) and how many tricks each team has.
+function HandStatus({ game }) {
+  const bidding = game.phase === 'preview' || game.phase === 'bidding';
+  const bidderLine = bidding
+    ? game.highBidder != null
+      ? `High bid · ${PLAYER_NAMES[game.highBidder]} (${TEAM_NAMES[teamOf(game.highBidder)]}) · ${game.bid}`
+      : 'High bid · none yet'
+    : `Bidder · ${PLAYER_NAMES[game.bidder]} (${TEAM_NAMES[teamOf(game.bidder)]}) · needs ${game.bid}`;
+  const rangLine = bidding ? null
+    : game.trump ? `Rang ${game.trump} · revealed by ${PLAYER_NAMES[game.revealedBy] ?? '—'}`
+      : game.phase === 'trump' ? 'Rang · being chosen'
+        : game.bidder === 0 && game.trumpHidden ? `Rang ${game.trumpHidden} · hidden (only you know)` : 'Rang · hidden';
+  const showTricks = game.phase === 'playing' || game.phase === 'result';
+  const bidTeam = game.bidder != null ? teamOf(game.bidder) : null;
+  return <View style={styles.statusStrip}>
+    <Text style={styles.statusBidder}>{bidderLine}</Text>
+    {!!rangLine && <Text style={styles.statusRang}>{rangLine}</Text>}
+    {showTricks && <View style={styles.statusTricks}>
+      {[0, 1].map((team) => <View key={team} style={styles.statusTeam}>
+        <Text style={[styles.teamLabel, team === 1 && styles.statusTeamB]}>{team === 0 ? 'TEAM A' : 'TEAM B'}{team === bidTeam ? ' · BID' : ''}</Text>
+        <Text style={styles.statusCount}>{game.trickWins[team]}</Text>
+        <Text style={styles.mutedSmall}>{TEAM_NAMES[team]} · {team === bidTeam ? `needs ${game.bid}` : 'defending'}</Text>
+      </View>)}
+      <View style={styles.statusTeam}>
+        <Text style={styles.teamLabel}>PILE</Text>
+        <Text style={styles.statusCount}>{game.waitingPile}</Text>
+        <Text style={styles.mutedSmall}>{game.trump ? 'win 2 in a row' : 'starts after reveal'}</Text>
+      </View>
+    </View>}
+  </View>;
+}
+
+function TrickRow({ trick }) {
+  const outcome = !trick.collected ? `to pile (${trick.pile})`
+    : trick.rangRevealed ? `collected ${trick.collected}` : '+1';
+  return <View style={styles.historyRow}>
+    <Text style={styles.historyNo}>{trick.number}</Text>
+    <View style={styles.historyPlays}>
+      {trick.plays.map((play) => <Text key={play.player} style={[styles.historyPlay, play.player === trick.winner && styles.historyWinner]}>
+        {PLAYER_NAMES[play.player]} {cardLabel(play.card)}
+      </Text>)}
+    </View>
+    <Text style={styles.historyOutcome}>{PLAYER_NAMES[trick.winner]} · {outcome}</Text>
+  </View>;
+}
+
+const HISTORY_VIEWS = [['tricks', 'TRICKS'], ['log', 'ALL EVENTS']];
+
+// Full, scrollable history of the hand: a per-trick table and the complete event log (newest first).
+function HandHistory({ game }) {
+  const [view, setView] = useState('tricks');
+  const tricks = [...game.tricks].reverse();
+  return <View style={styles.logPanel}>
+    <View style={styles.historyHeader}>
+      <Text style={styles.sectionLabel}>HAND HISTORY</Text>
+      <View style={styles.historyTabs}>{HISTORY_VIEWS.map(([key, label]) =>
+        <Pressable key={key} onPress={() => setView(key)} style={[styles.historyTab, view === key && styles.historyTabActive]}>
+          <Text style={[styles.historyTabText, view === key && styles.historyTabTextActive]}>
+            {label} ({key === 'tricks' ? game.tricks.length : game.messages.length})
+          </Text>
+        </Pressable>)}</View>
+    </View>
+    <ScrollView style={styles.historyScroll} nestedScrollEnabled>
+      {view === 'log'
+        ? game.messages.map((message, index) => <Text key={game.messages.length - index} style={styles.logText}>• {message}</Text>)
+        : tricks.length ? tricks.map((trick) => <TrickRow key={trick.number} trick={trick} />)
+          : <Text style={styles.logText}>No tricks played yet.</Text>}
+    </ScrollView>
+  </View>;
 }
 
 function BidTracker({ game }) {
@@ -106,7 +175,7 @@ function BidTracker({ game }) {
   </View>;
 }
 
-export default function GamePage({ game, hand, totals, dealsPlayed, contractStats, playableCards, submitHumanBid, chooseTrump, playHumanCard, revealTrump, dealNextHand }) {
+export default function GamePage({ game, hand, totals, dealsPlayed, contractStats, playableCards, canRevealRang, mustDiscard, submitHumanBid, chooseTrump, playHumanCard, revealTrump, dealNextHand }) {
   const phaseLabel = game.phase === 'preview' ? 'REVIEW YOUR CARDS' : game.phase === 'bidding' ? 'BIDDING' : game.phase === 'trump' ? 'CHOOSE THE RANG'
     : game.phase === 'result' ? 'HAND COMPLETE' : `TRICK ${game.trickNo + 1} OF 13`;
   const phaseInfo = game.phase === 'preview' ? 'Take 5 seconds to review your first five cards.'
@@ -116,8 +185,9 @@ export default function GamePage({ game, hand, totals, dealsPlayed, contractStat
   return <ScrollView contentContainerStyle={styles.page}>
     <Scoreboard totals={totals} dealsPlayed={dealsPlayed} contractStats={contractStats} />
     <View style={styles.bidBar}><View><Text style={styles.phaseLabel}>{phaseLabel}</Text><Text style={styles.phaseSub}>{phaseInfo}</Text></View>
-      {game.phase === 'playing' && game.bidder === 0 && !game.trump && <Pressable style={styles.revealButton} onPress={revealTrump}><Text style={styles.revealText}>REVEAL</Text></Pressable>}
+      {canRevealRang && <Pressable style={[styles.revealButton, mustDiscard && styles.revealButtonUrgent]} onPress={revealTrump}><Text style={styles.revealText}>REVEAL RANG</Text></Pressable>}
     </View>
+    <HandStatus game={game} />
     <TrickTable game={game} />
     <BidTracker game={game} />
     {['preview', 'bidding', 'trump'].includes(game.phase) && <View style={styles.panel}>
@@ -127,8 +197,8 @@ export default function GamePage({ game, hand, totals, dealsPlayed, contractStat
     {game.phase === 'bidding' && game.bidTurn === 0 && <BidPanel game={game} onBid={submitHumanBid} />}
     {game.phase === 'trump' && <TrumpPanel onChooseTrump={chooseTrump} />}
     {game.phase === 'result' && <ResultPanel game={game} onDealNext={dealNextHand} />}
-    {game.phase === 'playing' && <PlayerHand game={game} hand={hand} playableCards={playableCards} onPlayCard={playHumanCard} />}
-    <TableNotes messages={game.messages} />
+    {game.phase === 'playing' && <PlayerHand game={game} hand={hand} playableCards={playableCards} onPlayCard={playHumanCard} mustDiscard={mustDiscard} />}
+    <HandHistory game={game} />
     <RulesSummary />
     <Text style={styles.footer}>RANG · A FOUR PLAYER TRICK TAKING GAME</Text>
   </ScrollView>;
