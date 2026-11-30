@@ -1,5 +1,6 @@
 import React from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { PLAYER_NAMES } from '../data/gameConfig';
 import styles from '../presentation/styles';
 
 const SYNC_LABELS = {
@@ -27,7 +28,7 @@ export default function HistoryPage({ history, onClear, syncStatus, user, onSign
     {!history.length && <View style={styles.empty}><Text style={styles.emptyTitle}>No hands yet</Text><Text style={styles.muted}>Finish your first deal and it will appear here.</Text></View>}
     {history.map((item) => <View key={item.id} style={styles.historyCard}>
       <View style={styles.historyTop}><Text style={styles.historyOutcome}>{item.won ? 'CONTRACT MADE' : 'CONTRACT MISSED'}</Text><Text style={styles.historyDate}>{new Date(item.date).toLocaleDateString()}</Text></View>
-      <Text style={styles.historyDetail}>{item.bidder} bid {item.bid} · Rang {item.trump}</Text>
+      <Text style={styles.historyDetail}>{PLAYER_NAMES[item.bidderIndex] ?? item.bidder} bid {item.bid} · Rang {item.trump}</Text>
       <Text style={styles.historyScore}>{item.tricks[0]} : {item.tricks[1]} tricks</Text>
     </View>)}
     {!!history.length && <Pressable style={styles.secondaryButton} onPress={confirmClear}><Text style={styles.secondaryText}>CLEAR HISTORY</Text></Pressable>}

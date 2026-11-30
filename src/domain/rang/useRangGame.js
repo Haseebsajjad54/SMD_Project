@@ -15,7 +15,7 @@ export default function useRangGame() {
       setGame((state) => state.phase === 'preview' ? { ...state, phase: 'bidding' } : state);
     }, 5000);
     return () => clearTimeout(timer);
-  }, [game.phase, game.dealer]);
+  }, [game.phase, game.dealId]);
 
   useEffect(() => {
     if (game.phase !== 'bidding' || game.bidTurn === 0) return undefined;
@@ -102,5 +102,13 @@ export default function useRangGame() {
     playHumanCard: (cardId) => setGame((state) => playCard(state, 0, cardId)),
     revealTrump: () => setGame((state) => revealTrump(state, 0)),
     dealNextHand: () => setGame(newDeal((game.dealer + 1) % 4)),
+    // Abandons the current hand (it is not saved to history) and clears the session scores.
+    restartGame: () => {
+      setTotals([0, 0]);
+      setDealsPlayed(0);
+      setContractStats([{ bids: 0, made: 0 }, { bids: 0, made: 0 }]);
+      setResultHandled(false);
+      setGame(newDeal());
+    },
   };
 }

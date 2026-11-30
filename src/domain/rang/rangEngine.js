@@ -37,7 +37,7 @@ export function newDeal(dealer = 0) {
       hands[(dealer + offset) % 4].push(deck.pop());
     }
   }
-  return { dealer, hands: hands.map(sortHand), undealt: deck, bidTurn: (dealer + 1) % 4, bids: [], highBidder: null, bidder: null, bid: 7,
+  return { dealId: `${Date.now()}-${Math.random()}`, dealer, hands: hands.map(sortHand), undealt: deck, bidTurn: (dealer + 1) % 4, bids: [], highBidder: null, bidder: null, bid: 7,
     trump: null, trumpHidden: null, revealedBy: null, phase: 'preview', currentPlayer: null, trick: [], trickComplete: false, trickNo: 0,
     trickWins: [0, 0], waitingPile: 0, lastTrickWinner: null, tricks: [],
     messages: [`${PLAYER_NAMES[dealer]} dealt five cards each. Bidding starts with ${PLAYER_NAMES[(dealer + 1) % 4]}.`] };

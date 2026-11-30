@@ -16,14 +16,30 @@ function TrickCard({ player, trick, position }) {
   </View>;
 }
 
-function Scoreboard({ totals, dealsPlayed, contractStats }) {
+// Two-step restart so a stray tap can't wipe the session.
+function RestartControl({ onRestart }) {
+  const [confirming, setConfirming] = useState(false);
+  if (!confirming) {
+    return <Pressable style={styles.restartButton} onPress={() => setConfirming(true)}><Text style={styles.restartText}>↻ RESTART</Text></Pressable>;
+  }
+  return <View style={styles.restartConfirm}>
+    <Text style={styles.mutedSmall}>Reset scores and deal again?</Text>
+    <View style={styles.restartChoices}>
+      <Pressable style={[styles.restartButton, styles.restartYes]} onPress={() => { setConfirming(false); onRestart(); }}><Text style={styles.restartYesText}>YES</Text></Pressable>
+      <Pressable style={styles.restartButton} onPress={() => setConfirming(false)}><Text style={styles.restartText}>NO</Text></Pressable>
+    </View>
+  </View>;
+}
+
+function Scoreboard({ totals, dealsPlayed, contractStats, onRestart }) {
   return <View style={styles.scoreStrip}>
     <View><Text style={styles.sectionLabel}>SESSION · {dealsPlayed} HAND{dealsPlayed === 1 ? '' : 'S'}</Text>
-      <Text style={styles.scoreline}>{totals[0]} <Text style={styles.scoreDivider}>—</Text> {totals[1]}</Text></View>
+      <Text style={styles.scoreline}>{totals[0]} <Text style={styles.scoreDivider}>—</Text> {totals[1]}</Text>
+      <RestartControl onRestart={onRestart} /></View>
     <View style={styles.scoreRight}>
-      <Text style={styles.teamLabel}>YOU + MINA</Text>
+      <Text style={styles.teamLabel}>{TEAM_NAMES[0].toUpperCase()}</Text>
       <Text style={styles.mutedSmall}>Bids {contractStats[0].bids} · Made {contractStats[0].made}</Text>
-      <Text style={[styles.teamLabel, styles.opponentTeamLabel]}>AYAAN + ZARA</Text>
+      <Text style={[styles.teamLabel, styles.opponentTeamLabel]}>{TEAM_NAMES[1].toUpperCase()}</Text>
       <Text style={styles.mutedSmall}>Bids {contractStats[1].bids} · Made {contractStats[1].made}</Text>
     </View>
   </View>;
@@ -166,16 +182,16 @@ function BidTracker({ game }) {
   return <View style={styles.bidTracker}>
     <Text style={styles.sectionLabel}>THIS HAND · BIDS</Text>
     <View style={styles.bidTeams}>
-      <View style={styles.bidTeamColumn}><Text style={styles.teamLabel}>TEAM A · YOU + MINA</Text>
+      <View style={styles.bidTeamColumn}><Text style={styles.teamLabel}>TEAM A · {TEAM_NAMES[0].toUpperCase()}</Text>
         {[0, 2].map((player) => <View key={player} style={styles.bidRow}><Text style={styles.bidPlayer}>{PLAYER_NAMES[player]}</Text><Text style={styles.bidValue}>{callLabel(player)}</Text></View>)}</View>
-      <View style={styles.bidTeamColumn}><Text style={styles.opponentTeamLabel}>TEAM B · AYAAN + ZARA</Text>
+      <View style={styles.bidTeamColumn}><Text style={styles.opponentTeamLabel}>TEAM B · {TEAM_NAMES[1].toUpperCase()}</Text>
         {[1, 3].map((player) => <View key={player} style={styles.bidRow}><Text style={styles.bidPlayer}>{PLAYER_NAMES[player]}</Text><Text style={styles.bidValue}>{callLabel(player)}</Text></View>)}</View>
     </View>
     {game.bidder != null && <Text style={styles.contractCallout}>CONTRACT · {PLAYER_NAMES[game.bidder]} bid {game.bid} {game.phase === 'result' ? game.won ? '· MADE' : '· MISSED' : '· IN PLAY'}</Text>}
   </View>;
 }
 
-export default function GamePage({ game, hand, totals, dealsPlayed, contractStats, playableCards, canRevealRang, mustDiscard, submitHumanBid, chooseTrump, playHumanCard, revealTrump, dealNextHand }) {
+export default function GamePage({ game, hand, totals, dealsPlayed, contractStats, playableCards, canRevealRang, mustDiscard, submitHumanBid, chooseTrump, playHumanCard, revealTrump, dealNextHand, restartGame }) {
   const phaseLabel = game.phase === 'preview' ? 'REVIEW YOUR CARDS' : game.phase === 'bidding' ? 'BIDDING' : game.phase === 'trump' ? 'CHOOSE THE RANG'
     : game.phase === 'result' ? 'HAND COMPLETE' : `TRICK ${game.trickNo + 1} OF 13`;
   const phaseInfo = game.phase === 'preview' ? 'Take 5 seconds to review your first five cards.'
@@ -183,7 +199,7 @@ export default function GamePage({ game, hand, totals, dealsPlayed, contractStat
     : game.phase === 'bidding' ? `${PLAYER_NAMES[game.bidTurn]}'s turn · current high ${game.bid > 7 ? game.bid : '—'}`
       : game.phase === 'result' ? `${game.won ? 'Contract made' : 'Contract missed'} · ${game.trickWins[0]} : ${game.trickWins[1]}` : 'Pick a suit for your hidden trump';
   return <ScrollView contentContainerStyle={styles.page}>
-    <Scoreboard totals={totals} dealsPlayed={dealsPlayed} contractStats={contractStats} />
+    <Scoreboard totals={totals} dealsPlayed={dealsPlayed} contractStats={contractStats} onRestart={restartGame} />
     <View style={styles.bidBar}><View><Text style={styles.phaseLabel}>{phaseLabel}</Text><Text style={styles.phaseSub}>{phaseInfo}</Text></View>
       {canRevealRang && <Pressable style={[styles.revealButton, mustDiscard && styles.revealButtonUrgent]} onPress={revealTrump}><Text style={styles.revealText}>REVEAL RANG</Text></Pressable>}
     </View>
